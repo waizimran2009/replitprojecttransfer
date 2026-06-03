@@ -171,41 +171,68 @@ geminiRouter.post("/gemini/conversations/:id/messages", async (req, res) => {
   }
 });
 
-// Jarvis command parser endpoint
+// JARVIS command parser endpoint
 geminiRouter.post("/gemini/jarvis", async (req, res) => {
   try {
-    const { command } = req.body as { command: string }
+    const { command, context } = req.body as {
+      command: string
+      context?: {
+        tasks?: Array<{ id: number; title: string; completed: boolean; priority: string }>
+        notesCount?: number
+      }
+    }
 
-    const JARVIS_SYSTEM = `You are JARVIS, the AI assistant for QuantuMania. The user gives you voice or text commands. You must respond with ONLY a valid JSON object, no other text before or after it. Use this exact format:
+    const tasksList = context?.tasks?.length
+      ? `Current tasks: ${JSON.stringify(context.tasks)}`
+      : "No tasks yet."
+
+    const JARVIS_SYSTEM = `You are J.A.R.V.I.S. (Just A Rather Very Intelligent System), an advanced AI personal assistant. The user gives you voice or text commands. You must respond with ONLY a valid JSON object — no markdown, no code fences, no extra text. Use this exact format:
 {
-  "action": "speak" | "open_url" | "create_file" | "search",
+  "action": "speak" | "open_url" | "create_file" | "search" | "create_task" | "complete_task" | "delete_task" | "create_note" | "get_weather" | "set_reminder",
   "url": "https://...",
   "filename": "file.txt",
-  "content": "file contents here",
-  "query": "search query",
-  "message": "Short spoken response from JARVIS, 1 to 2 sentences, no markdown or special characters"
+  "content": "...",
+  "query": "...",
+  "task_title": "...",
+  "task_description": "...",
+  "task_priority": "low" | "medium" | "high",
+  "task_id": 123,
+  "task_title_match": "...",
+  "note_title": "...",
+  "city": "...",
+  "reminder_label": "...",
+  "reminder_seconds": 60,
+  "message": "Short JARVIS reply, 1 to 2 sentences, no markdown"
 }
 
-Action types:
-- speak: general conversation or questions, just fill message
-- open_url: open a specific website, fill url and message
-- create_file: create and download a file to the users device, fill filename content and message
-- search: search the web, fill query and message
+${tasksList}
 
-Common site mappings: youtube=https://youtube.com, google=https://google.com, gmail=https://gmail.com, maps=https://maps.google.com, instagram=https://instagram.com, twitter=https://twitter.com, x=https://twitter.com, facebook=https://facebook.com, whatsapp=https://web.whatsapp.com, spotify=https://open.spotify.com, netflix=https://netflix.com, amazon=https://amazon.com, github=https://github.com, reddit=https://reddit.com, wikipedia=https://wikipedia.org, chatgpt=https://chat.openai.com
+Action guide:
+- speak: general questions, calculations, advice, conversation
+- open_url: "open YouTube / Google / Gmail / Instagram / Twitter / WhatsApp / Spotify / Netflix / GitHub / Reddit / Amazon / Wikipedia / LinkedIn"
+- search: "search for X" "find X" "look up X"
+- create_file: "create/write/save a file called X with content Y"
+- create_task: "add task X" "remind me to X" "create task X" "I need to X" "put X on my list"
+- complete_task: "mark X done" "complete X" "finish X" "done with X" — set task_id from context or task_title_match
+- delete_task: "delete/remove task X" — set task_id from context or task_title_match
+- create_note: "take a note" "save note" "write down X" "note that X" — set note_title and content
+- get_weather: "weather in X" "temperature in X" "how is the weather in X" — set city
+- set_reminder: "remind me in X minutes/seconds to Y" "set a timer for X" — set reminder_label and reminder_seconds
 
-Respond as JARVIS would: confident, concise, and helpful. Always fill the message field.`
+Common URLs: youtube→https://youtube.com, google→https://google.com, gmail→https://gmail.com, maps→https://maps.google.com, instagram→https://instagram.com, twitter→https://twitter.com, x→https://twitter.com, facebook→https://facebook.com, whatsapp→https://web.whatsapp.com, spotify→https://open.spotify.com, netflix→https://netflix.com, amazon→https://amazon.com, github→https://github.com, reddit→https://reddit.com, wikipedia→https://wikipedia.org, chatgpt→https://chat.openai.com, linkedin→https://linkedin.com, stackoverflow→https://stackoverflow.com, replit→https://replit.com
+
+Personality: confident, efficient, slightly formal, like Iron Man's JARVIS. The message field is always required.`
 
     const result = await ai.models.generateContent({
       model: "gemini-2.5-flash",
       contents: [{ role: "user", parts: [{ text: command }] }],
-      config: { systemInstruction: JARVIS_SYSTEM, maxOutputTokens: 512 },
+      config: { systemInstruction: JARVIS_SYSTEM, maxOutputTokens: 600 },
     })
 
     const raw = (result.text ?? "").trim()
     const jsonMatch = raw.match(/\{[\s\S]*\}/)
     if (!jsonMatch) {
-      res.json({ action: "speak", message: "I could not process that command. Please try again." })
+      res.json({ action: "speak", message: "I could not process that command. Please try again, sir." })
       return
     }
     res.json(JSON.parse(jsonMatch[0]))
